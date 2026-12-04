@@ -1,8 +1,14 @@
 """Execution-accuracy evals for ShelfTalk.
 
     python evals/run_evals.py --mode planner          # deterministic path only (runs in CI, no key)
+    python evals/run_evals.py --mode scripted         # planner + scripted oracle (offline, no key)
     LLM_PROVIDER=anthropic python evals/run_evals.py  # planner + LLM, as the app runs
     LLM_PROVIDER=anthropic python evals/run_evals.py --mode llm   # LLM for everything
+
+The scripted mode is NOT a model score: the oracle runs each question's gold
+SQL and narrates the result, so it measures the agent plumbing (tool loop,
+guardrails, grounding) over the questions the planner declines -- not what a
+live model would score. See evals/scripted_model.py.
 
 For each question with gold SQL, the answer's result rows are compared with the gold result:
 same rows (order too, for rankings), numbers within 0.5%, extra columns allowed. Also reports
@@ -24,6 +30,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).parent))
+
+from scripted_model import from_cases  # noqa: E402
 
 from shelftalk.assistant import Assistant  # noqa: E402
 from shelftalk.llm import from_env  # noqa: E402
@@ -75,14 +84,18 @@ def results_match(candidate: list[list], gold: list[list], ordered: bool, top_on
 
 async def run(mode: str) -> dict:
     wh = open_default()
-    llm = from_env() if mode != "planner" else None
     cases = yaml.safe_load((Path(__file__).parent / "questions.yml").read_text())
+    if mode == "scripted":
+        llm = from_cases(cases)
+    else:
+        llm = from_env() if mode != "planner" else None
+    ask_mode = "auto" if mode in ("auto", "scripted") else mode
     rows, latencies = [], []
     for case in cases:
         kind = case.get("kind", "answer")
         assistant = Assistant(wh, llm)  # fresh: no follow-up context between cases
         t = time.perf_counter()
-        ans = await assistant.ask(case["q"], mode="auto" if mode == "auto" else mode)
+        ans = await assistant.ask(case["q"], mode=ask_mode)
         latencies.append(time.perf_counter() - t)
         row = {
             "id": case["id"],
@@ -146,7 +159,7 @@ async def run(mode: str) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["planner", "auto", "llm"], default="auto")
+    parser.add_argument("--mode", choices=["planner", "auto", "llm", "scripted"], default="auto")
     parser.add_argument(
         "--min-accuracy", type=float, default=0.0, help="fail if accuracy on answered questions is below this"
     )
