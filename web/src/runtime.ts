@@ -1,9 +1,12 @@
 // Talks to the Python worker. Everything runs in the browser: no server.
+// If the worker cannot boot (Pyodide CDN unreachable, old browser), fall
+// back to a clearly-labelled scripted instant demo instead of a dead page.
+import { instantAsk, INSTANT_READY } from "./instantDemo";
 
 export interface Answer {
   question: string;
   text: string;
-  source: "planner" | "llm" | "none";
+  source: "planner" | "llm" | "none" | "instant";
   sql: string[];
   result: { columns: string[]; rows: (string | number | null)[][]; row_count: number; truncated: boolean } | null;
   chart: { type: "none" | "bar" | "line"; x?: string; y?: string };
@@ -57,7 +60,10 @@ export function saveSettings(s: ModelSettings) {
   }
 }
 
+const BOOT_TIMEOUT_MS = 30000;
+
 export class Runtime {
+  instant = false;
   private worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   private nextId = 1;
@@ -83,6 +89,23 @@ export class Runtime {
     });
   }
 
-  ready = () => this.call<Ready>("ready");
-  ask = (question: string, settings: ModelSettings) => this.call<Answer>("ask", question, settings);
+  ready = async (): Promise<Ready> => {
+    try {
+      return await Promise.race([
+        this.call<Ready>("ready"),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Python runtime timed out")), BOOT_TIMEOUT_MS),
+        ),
+      ]);
+    } catch {
+      this.instant = true;
+      this.worker.terminate();
+      return INSTANT_READY;
+    }
+  };
+
+  ask = async (question: string, settings: ModelSettings): Promise<Answer> => {
+    if (this.instant) return instantAsk(question);
+    return this.call<Answer>("ask", question, settings);
+  };
 }

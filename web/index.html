@@ -12,7 +12,15 @@
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <p style="font-family: system-ui, sans-serif; padding: 2rem; max-width: 40rem">
+        <strong>ShelfTalk</strong> — ask a grocery chain's sales data questions in plain English.
+        A deterministic semantic planner answers common questions with SQL that's correct by construction;
+        an LLM agent (Claude or Azure AI Foundry) handles the long tail, and every query runs through a
+        guarded, read-only warehouse that refuses personal data at the engine. Loading the app…
+      </p>
+    </div>
+    <noscript><p style="font-family: system-ui, sans-serif; padding: 2rem">ShelfTalk needs JavaScript: the planner and warehouse run in your browser.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
