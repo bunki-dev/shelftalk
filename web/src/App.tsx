@@ -101,6 +101,14 @@ export default function App() {
           </section>
         ) : (
           <>
+            {runtime.instant && (
+              <section className="intro" aria-live="polite">
+                <p className="lede">
+                  <strong>Instant demo.</strong> The Python runtime couldn't load in this browser, so answers
+                  below are scripted and show the SQL the planner would run. Reload to retry the full version.
+                </p>
+              </section>
+            )}
             {entries.length === 0 && (
               <section className="intro">
                 <p className="lede">
@@ -212,7 +220,7 @@ function AnswerTicket({ a, onSettings }: { a: Answer; onSettings: () => void }) 
         <footer className="ticket-foot">
           <span className="barcode" aria-hidden />
           <span>
-            {a.source === "planner" ? "Semantic planner" : a.model} · {Math.round(a.latency_ms).toLocaleString()} ms
+            {a.source === "planner" ? "Semantic planner" : a.source === "instant" ? "Instant demo (scripted)" : a.model} · {Math.round(a.latency_ms).toLocaleString()} ms
             {a.input_tokens ? ` · ${(a.input_tokens + a.output_tokens).toLocaleString()} tokens` : ""}
           </span>
           <button className="link" onClick={() => setOpen(!open)} aria-expanded={open}>

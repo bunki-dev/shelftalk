@@ -1,6 +1,12 @@
 // Runs ShelfTalk's Python (planner, guarded SQLite warehouse, LLM agent) in a Web Worker with Pyodide.
 
-const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
+// Try several CDNs: a single mirror being unreachable from a visitor's
+// browser used to kill the whole demo. npm layout has no /full/ prefix.
+const PYODIDE_URLS = [
+  "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/",
+  "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/",
+  "https://unpkg.com/pyodide@314.0.8/",
+];
 const BUNDLE_URL = `${import.meta.env.BASE_URL}data/shelftalk.zip?v=${import.meta.env.VITE_BUNDLE_VERSION ?? "dev"}`;
 const APP_DIR = "/home/pyodide/app";
 
@@ -22,8 +28,19 @@ const progress = (text: string) => ctx.postMessage({ type: "progress", text });
 
 async function boot(): Promise<{ py: Pyodide; info: unknown }> {
   progress("Loading the Python runtime (first visit only)…");
-  const { loadPyodide } = await import(/* @vite-ignore */ `${PYODIDE_URL}pyodide.mjs`);
-  const py: Pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
+  let py: Pyodide | null = null;
+  let lastError: unknown = null;
+  for (const url of PYODIDE_URLS) {
+    try {
+      const { loadPyodide } = await import(/* @vite-ignore */ `${url}pyodide.mjs`);
+      py = await loadPyodide({ indexURL: url });
+      break;
+    } catch (e) {
+      lastError = e;
+      progress("That mirror didn't answer; trying another…");
+    }
+  }
+  if (!py) throw lastError instanceof Error ? lastError : new Error("Couldn't load the Python runtime.");
   progress("Loading SQLite and YAML…");
   await py.loadPackage(["pyyaml"]);
   // SQLite is part of the standard library in current Pyodide; older releases ship it separately.
